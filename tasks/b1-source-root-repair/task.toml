@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b1-source-root-repair"
-version = "0.2.0"
+version = "0.3.0"
 description = "A project with two entrypoints (one nested in a subdirectory) records its ZenML step sources against the wrong root and one entrypoint cannot import the shared code; fix the repository root so both run and record sources importable from the project root, without touching the neighbouring project."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief B1; ZenML's source root = repository root found from the 
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

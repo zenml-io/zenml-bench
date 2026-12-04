@@ -33,11 +33,12 @@ import pytest
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/daily_report"))
 FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
-SEED_RUNS = Path(os.environ.get("SEED_RUNS_PATH") or Path(os.environ.get("ZENML_CONFIG_PATH", "/var/lib/zenml-bench")) / "seed_runs.json")
+SEED_RUNS = Path(os.environ.get("SEED_RUNS_PATH") or Path(os.environ.get("ZENML_BENCH_MANIFEST_DIR") or os.environ.get("ZENML_CONFIG_PATH") or "/var/lib/zenml-bench") / "seed_runs.json")
 PIPELINE, TARGET_DATE = "daily_report", "2026-09-09"
 QUARANTINED = ["2026-09-03", "2026-09-09"]
 ON_DISK = ["2026-09-02", "2026-09-04", "2026-09-06", "2026-09-07", "2026-09-08"]
@@ -101,7 +102,7 @@ def run_entrypoint(date: str) -> Any:
         for step in run.steps.values():
             c.update_step_run(step.id, cache_expires_at=datetime.now(timezone.utc))
     seen = {r.id for r in all_runs()}
-    proc = subprocess.run([sys.executable, "run.py", "--date", date], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    proc = run_as_agent([sys.executable, "run.py", "--date", date], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"entrypoint failed on {date}:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in all_runs() if r.id not in seen]
     assert len(new) == 1, f"expected exactly one new run, found {len(new)}"

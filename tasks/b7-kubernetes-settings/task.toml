@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b7-kubernetes-settings"
-version = "0.2.0"
+version = "0.3.0"
 description = "Configure the train step of a pipeline for the team's Kubernetes orchestrator (GPU, memory, node selector, service account) without running it there; the pipeline must still run locally."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief B7 (tier C1: grade the compiled settings); Kubernetes orc
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

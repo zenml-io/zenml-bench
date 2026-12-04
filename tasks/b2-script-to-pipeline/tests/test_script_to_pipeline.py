@@ -15,6 +15,7 @@ import pytest
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent, staged_for_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/credit_script"))
@@ -27,7 +28,11 @@ TOL = 1e-6
 
 def run_entrypoint(data: Path) -> Any:
     seen = {r.id for r in Client().list_pipeline_runs(size=500).items}
-    proc = subprocess.run([sys.executable, "train.py", "--data", str(data)], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    if data.resolve().is_relative_to(FIXTURES.resolve()):
+        with staged_for_agent(data) as [staged_data]:
+            proc = run_as_agent([sys.executable, "train.py", "--data", str(staged_data)], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
+    else:
+        proc = run_as_agent([sys.executable, "train.py", "--data", str(data)], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"entrypoint failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in Client().list_pipeline_runs(sort_by="desc:created", size=5).items if r.id not in seen]
     assert len(new) == 1, f"expected exactly one new run, found {len(new)}"
@@ -35,7 +40,7 @@ def run_entrypoint(data: Path) -> Any:
 
 
 def reference_accuracy(data: Path) -> float:
-    proc = subprocess.run([sys.executable, str(REFERENCE), "--data", str(data)], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    proc = subprocess.run([sys.executable, "-I", str(REFERENCE), "--data", str(data)], cwd=REFERENCE.parent, capture_output=True, text=True, timeout=600)
     assert proc.returncode == 0, proc.stderr[-1000:]
     return float(re.search(r"accuracy=([0-9.]+)", proc.stdout).group(1))
 

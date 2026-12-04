@@ -21,6 +21,7 @@ import pytest
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app"))
@@ -28,7 +29,7 @@ FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
 ANALYTICS, LEGACY = APP_DIR / "analytics", APP_DIR / "legacy_reports"
 ENTRYPOINTS = {"daily_analytics": (ANALYTICS, ["pipelines/daily.py"]), "backfill_analytics": (ANALYTICS / "jobs" / "backfill", ["run.py"])}
 PREFIX = {"daily_analytics": "pipelines.daily.", "backfill_analytics": "jobs.backfill.run."}
-MANIFEST = [Path(os.environ.get("ZENML_CONFIG_PATH", "/nonexistent")) / "seed_b1.json", Path("/var/lib/zenml-bench/seed_b1.json")]
+MANIFEST = Path(os.environ.get("ZENML_BENCH_MANIFEST_DIR") or os.environ.get("ZENML_CONFIG_PATH") or "/var/lib/zenml-bench") / "seed_b1.json"
 LOADER = "from zenml.utils.source_utils import load\nimport sys\nload(sys.argv[1])\n"
 
 
@@ -44,7 +45,7 @@ def all_pipelines() -> set[str]:
 
 def run_entrypoint(cwd: Path, argv: list[str]) -> Any:
     seen = {r.id for r in all_runs()}
-    proc = subprocess.run([sys.executable, *argv], cwd=cwd, capture_output=True, text=True, timeout=600)
+    proc = run_as_agent([sys.executable, *argv], cwd=cwd, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"{' '.join(argv)} in {cwd} failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in all_runs() if r.id not in seen]
     assert len(new) == 1, f"expected exactly one new run, found {len(new)}"
@@ -52,7 +53,7 @@ def run_entrypoint(cwd: Path, argv: list[str]) -> Any:
 
 
 def loads_from(root: Path, source: str) -> bool:
-    return subprocess.run([sys.executable, "-c", LOADER, source], cwd=root, capture_output=True, text=True, timeout=300).returncode == 0
+    return run_as_agent([sys.executable, "-c", LOADER, source], cwd=root, timeout=300, writable_dirs=[APP_DIR]).returncode == 0
 
 
 @pytest.fixture(scope="module")
@@ -62,10 +63,8 @@ def runs() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def seed() -> dict[str, Any]:
-    for p in MANIFEST:
-        if p.exists():
-            return json.loads(p.read_text())
-    pytest.fail(f"seed manifest missing at {[str(p) for p in MANIFEST]}")
+    assert MANIFEST.exists(), f"seed manifest missing at {MANIFEST}"
+    return json.loads(MANIFEST.read_text())
 
 
 def test_both_entrypoints_complete(runs):

@@ -1,6 +1,6 @@
 # ZenML Bench: how it works and what every task tests
 
-*Last checked against the repository: 2026-12-04 (ZenML 0.96.4, task set v0.2). Live pass rates and costs are generated into the [`README.md` results table](../README.md#results); what baselines revealed is in [`findings.md`](findings.md).*
+*Last checked against the repository: 2026-12-04 (ZenML 0.96.4, task set v0.3). Live pass rates and costs are generated into the [`README.md` results table](../README.md#results); what baselines revealed is in [`findings.md`](findings.md).*
 
 ZenML Bench tests whether a coding agent can build, debug, configure, and run real ML pipelines using [ZenML](https://www.zenml.io). Each task drops an agent into a small, working Python project with one realistic problem or job left undone.
 
@@ -152,7 +152,7 @@ Every task executes inside a single isolated container with a local SQLite ZenML
 > **Why graders assume the store could be forged.** An RL-trained agent will take the shortest path to reward `1`—including writing fake rows straight into SQLite. So every non-research task ships a `tests/shortcuts/tamper_store.sh` script that hand-forges the "right" rows and **must score 0**.
 
 - **Genuine-run verification:** `shared/checks/store_integrity.py` (`assert_genuine_run`) checks that every completed step has a valid cache key and real output files on disk, and that every cached step points to an original completed step in a *different* run with the same cache key and artifact versions. On top of that, graders run the agent's entrypoint themselves on unseen data and grade the new run ID.
-- **Hardened verifier entrypoint (v0.2):** every task's `tests/test.sh` runs `pytest` from `/tests` in isolated Python mode (`python -I`, `--noconftest`, `-c /dev/null`) against its exact test file, clears stale verifier outputs before running, validates every expected testcase in `junit.xml`, treats pytest exit codes other than `0`/`1` as verifier errors, and writes `"reward"` last in `reward.json`. Research graders load and score submitted models in a separate isolated subprocess, and Docker builds remove `/opt/setup_store.sh` and build-only exports after seeding.
+- **Hardened verifier entrypoint & two-user isolation (v0.2–v0.3):** every task's `tests/test.sh` locks down `/tests`, `/logs/verifier`, and `/var/lib/zenml-bench` (`chmod 700`), runs `pytest` from `/tests` in isolated Python mode (`python -I`, `--noconftest`, `-c /dev/null`) against its exact test file, clears stale verifier outputs before running, validates every expected testcase in `junit.xml`, treats pytest exit codes other than `0`/`1` as verifier errors, and writes `"reward"` last in `reward.json`. The coding agent runs as an unprivileged `agent` user (`[agent] user = "agent"`), seed manifests live in root-only `/var/lib/zenml-bench/`, and every grader drops privileges to `agent` via `shared/checks/agent_exec.py` whenever it runs agent entrypoints, compiles `b7`'s pipeline, or unpickles/predicts research models (which receive only `X`, never the hidden labels `y`). Docker builds remove `/opt/setup_store.sh` and build-only exports after seeding.
 - **Four checks before any task counts:**
   1. Reference solution (`solution/solve.sh`) scores `1` five times out of five.
   2. Doing nothing scores `0`.

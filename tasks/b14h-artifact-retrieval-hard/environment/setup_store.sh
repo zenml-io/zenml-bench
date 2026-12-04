@@ -53,7 +53,7 @@ python - <<'PY'
 import json, os
 from pathlib import Path
 from zenml.client import Client
-out = Path(os.environ.get("ZENML_CONFIG_PATH") or "/var/lib/zenml-bench") / "seed_runs.json"
+out = Path(os.environ.get("ZENML_BENCH_MANIFEST_DIR") or os.environ.get("ZENML_CONFIG_PATH") or "/var/lib/zenml-bench") / "seed_runs.json"
 out.parent.mkdir(parents=True, exist_ok=True)
 runs = [{"id": str(r.id), "name": r.name, "status": str(r.status), "tags": sorted(t.name for t in r.tags),
          "steps": {n: str(s.status) for n, s in r.steps.items()}}

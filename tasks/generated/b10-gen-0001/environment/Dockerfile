@@ -3,4 +3,4 @@ FROM zenml-bench/base:0.96.4
 COPY sales_summary /app/sales_summary
 COPY setup_store.sh /opt/setup_store.sh
 WORKDIR /app/sales_summary
-RUN zenml init && bash /opt/setup_store.sh && rm -f /opt/setup_store.sh
+RUN zenml init && bash /opt/setup_store.sh && rm -f /opt/setup_store.sh && chown -R agent:agent /app /home/agent && chmod 700 /var/lib/zenml-bench

@@ -18,6 +18,7 @@ import pytest
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent, staged_for_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/churn_scoring"))
@@ -28,7 +29,7 @@ TOL = 1e-6
 
 
 def fresh(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    return run_as_agent(cmd, cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
 
 
 @pytest.fixture(scope="module")
@@ -69,7 +70,8 @@ def test_train_output_is_named_churn_scorer(run, artifact):
 
 
 def test_loads_and_scores_in_fresh_process(artifact):
-    proc = fresh([sys.executable, str(LOADER), str(FIXTURES / "hidden.csv")])
+    with staged_for_agent(LOADER, FIXTURES / "hidden.csv") as [staged_loader, staged_csv]:
+        proc = fresh([sys.executable, str(staged_loader), str(staged_csv)])
     assert proc.returncode == 0, f"fresh-process load failed:\n{proc.stdout[-800:]}\n{proc.stderr[-1500:]}"
     out = json.loads(proc.stdout.strip().splitlines()[-1])
     expected = json.loads((FIXTURES / "expected_hidden.json").read_text())

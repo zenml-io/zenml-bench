@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b3-stale-cache"
-version = "0.2.0"
+version = "0.3.0"
 description = "A ZenML pipeline serves stale cached results after its input file is replaced at the same path. Fix caching without disabling it for the expensive step."
 
 [metadata]
@@ -22,6 +22,7 @@ network_mode = "no-network"
 
 # During the agent's turn only, let it reach its model API. Add hosts here as harnesses are added.
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

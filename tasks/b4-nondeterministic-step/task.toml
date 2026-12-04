@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b4-nondeterministic-step"
-version = "0.2.0"
+version = "0.3.0"
 description = "A QA pipeline's random sampling step is served from the cache, so reviewers get the same rows every day. Make the sample fresh on every run while the expensive loader upstream keeps caching."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief B4; CachePolicy(expires_after=0) no-op found while spikin
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]
