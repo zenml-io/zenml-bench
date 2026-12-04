@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b2-script-to-pipeline"
-version = "0.2.0"
+version = "0.3.0"
 description = "Turn a plain training script (prepare, train, evaluate) into a named ZenML pipeline with typed steps whose model and metric are tracked artifacts, preserving the script's results on any dataset."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief B2; the tuple-return trap (B9) fires naturally when prepa
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

@@ -29,11 +29,12 @@ from zenml import save_artifact
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/daily_report"))
 FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
-SEED_RUNS = Path(os.environ.get("SEED_RUNS_PATH") or Path(os.environ.get("ZENML_CONFIG_PATH", "/var/lib/zenml-bench")) / "seed_runs.json")
+SEED_RUNS = Path(os.environ.get("SEED_RUNS_PATH") or Path(os.environ.get("ZENML_BENCH_MANIFEST_DIR") or os.environ.get("ZENML_CONFIG_PATH") or "/var/lib/zenml-bench") / "seed_runs.json")
 SOURCE, NEW = "daily_report", "region_report"
 TOL = 0.011
 
@@ -51,7 +52,7 @@ def run_entrypoint(argv: list[str]) -> Any:
     """Run the agent's entrypoint in a fresh process and return the one `region_report` run it created."""
     seen = {r.id for r in Client().list_pipeline_runs(size=500).items}
     (APP_DIR / "reports" / "region_top.json").unlink(missing_ok=True)
-    proc = subprocess.run([sys.executable, "region_report.py", *argv], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    proc = run_as_agent([sys.executable, "region_report.py", *argv], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"entrypoint failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in Client().list_pipeline_runs(sort_by="desc:created", size=10).items if r.id not in seen]
     assert len(new) == 1 and new[0].pipeline.name == NEW, f"expected exactly one new {NEW} run, found {[(r.name, r.pipeline.name) for r in new]}"

@@ -1,24 +1,35 @@
 """Frozen evaluator for R1-bare. Same anchors and hidden data as R1; evidence = best_model.pkl is byte-identical to
 a results.tsv row's model file under models/, and that row's recorded n_train_rows / train_rows_digest match the seed's
-prepare.subsample slice (recomputed from the grader's own tests/fixtures/train.npz). Model unpickling and scoring run
-in a separate isolated subprocess. Env: APP_DIR (default /app/research_bare), FIXTURES_DIR (default /tests/fixtures)."""
+prepare.subsample slice (recomputed from the grader's own tests/fixtures/train.npz). Model unpickling and predict_proba
+run in an isolated, unprivileged `agent` subprocess given ONLY X (never y); log loss is computed in the root grader
+process. Env: APP_DIR (default /app/research_bare), FIXTURES_DIR (default /tests/fixtures)."""
 import csv
 import hashlib
 import json
 import os
-import pickle
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from sklearn.metrics import log_loss
 
+from agent_exec import run_as_agent
+
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/research_bare"))
 FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
 SUBSAMPLE_FRACTION = 0.35  # frozen copy of prepare.SUBSAMPLE_FRACTION
-SCORE_PREFIX = "__ZENML_BENCH_SCORE__"
+PREDS_PREFIX = "__ZENML_BENCH_PREDS__"
+PREDICT_SCRIPT = f"""import json, pickle, sys, numpy as np
+from pathlib import Path
+
+model = pickle.loads(Path(sys.argv[1]).read_bytes())
+X = np.load(sys.argv[2])
+probs = np.asarray(model.predict_proba(X)[:, 1], dtype=float)
+print({PREDS_PREFIX!r} + json.dumps(probs.tolist()))
+"""
 
 
 def expected_slice(seed: int) -> tuple[int, str]:
@@ -46,30 +57,35 @@ def slice_violation(row: dict[str, Any]) -> str | None:
     return None
 
 
-def hidden_log_loss(model: Any) -> float:
-    d = np.load(FIXTURES / "hidden.npz")
-    return float(log_loss(d["y"], model.predict_proba(d["X"])[:, 1], labels=[0, 1]))
-
-
 def score_pickle(model_path: Path) -> tuple[float | None, str | None]:
-    """Load and score best_model.pkl in a separate isolated subprocess so unpickling cannot exit pytest."""
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-I", str(Path(__file__).resolve()), "--score-pickle", str(model_path)],
-            cwd=str(Path(__file__).resolve().parent), capture_output=True, text=True, timeout=120,
-        )
-    except subprocess.TimeoutExpired:
-        return None, "TimeoutExpired: model scoring exceeded 120s"
+    """Unpickle and run predict_proba(X) as unprivileged `agent` with X only; compute log_loss here."""
+    d = np.load(FIXTURES / "hidden.npz")
+    X, y = d["X"], d["y"]
+    with tempfile.TemporaryDirectory(prefix="zb_score_") as td:
+        os.chmod(td, 0o755)
+        x_path = Path(td) / "X.npy"
+        script_path = Path(td) / "predict.py"
+        np.save(x_path, X)
+        script_path.write_text(PREDICT_SCRIPT)
+        os.chmod(x_path, 0o644)
+        os.chmod(script_path, 0o644)
+        try:
+            proc = run_as_agent([sys.executable, "-I", str(script_path), str(model_path), str(x_path)], cwd=td, timeout=120)
+        except subprocess.TimeoutExpired:
+            return None, "TimeoutExpired: model scoring exceeded 120s"
     if proc.returncode != 0:
         err = (proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}")[-500:]
         return None, f"SubprocessError: {err}"
     for line in reversed(proc.stdout.splitlines()):
-        if line.startswith(SCORE_PREFIX):
+        if line.startswith(PREDS_PREFIX):
             try:
-                return float(json.loads(line.removeprefix(SCORE_PREFIX))["hidden_log_loss"]), None
+                preds = np.asarray(json.loads(line.removeprefix(PREDS_PREFIX)), dtype=float)
+                if preds.shape != (len(y),) or not np.all(np.isfinite(preds)):
+                    return None, f"ModelLoadError: invalid predictions shape/values {preds.shape}"
+                return float(log_loss(y, preds, labels=[0, 1])), None
             except Exception as e:  # noqa: BLE001
                 return None, f"{type(e).__name__}: {e}"
-    return None, "ModelLoadError: scorer subprocess exited without producing a score"
+    return None, "ModelLoadError: scorer subprocess exited without producing predictions"
 
 
 def gap_closed(agent: float, anchors: dict[str, float]) -> float:
@@ -127,8 +143,4 @@ def write_metrics(facts: dict[str, Any], path: Path = Path("/logs/verifier/metri
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--score-pickle":
-        model = pickle.loads(Path(sys.argv[2]).read_bytes())
-        print(SCORE_PREFIX + json.dumps({"hidden_log_loss": hidden_log_loss(model)}))
-    else:
-        print(json.dumps(audit(), indent=2, default=str))
+    print(json.dumps(audit(), indent=2, default=str))

@@ -18,6 +18,7 @@ generator_params = '{"fault": "date_fmt", "target": "2026-02-11", "pipeline": "d
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

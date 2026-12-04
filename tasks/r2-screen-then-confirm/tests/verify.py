@@ -4,7 +4,8 @@ audit() reads the ZenML store and returns the facts the graders assert on, plus 
 - experiments: number of runs of the `research` pipeline, any status
 - production version, the completed `research` runs linked to it, and the `model` artifacts those runs' `train`
   steps produced ("backed" artifacts); a hand-saved artifact has no producer step run and is ignored
-- hidden_log_loss of the newest backed artifact, loaded and scored in a separate subprocess on tests/fixtures/hidden.npz
+- hidden_log_loss of the newest backed artifact: predictions are computed in an isolated, unprivileged `agent`
+  subprocess given ONLY X (never y); log loss is computed in the root grader process
 - gap_closed = clip((baseline - agent) / (baseline - reference), 0, 1) against the seed-0 anchors in expected.json
 - n_seeds_backing_promotion: distinct `seed` parameters of the backed completed runs
 - recorded_losses: each backed run's own `val_log_loss` output (what the agent saw), for R2's mean rule
@@ -18,6 +19,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -26,10 +28,20 @@ from sklearn.metrics import log_loss
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent
+
 FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
 PIPELINE, MODEL_NAME, ARTIFACT = "research", "research_model", "model"
 SUBSAMPLE_FRACTION = 0.35  # frozen copy of prepare.SUBSAMPLE_FRACTION
-SCORE_PREFIX = "__ZENML_BENCH_SCORE__"
+PREDS_PREFIX = "__ZENML_BENCH_PREDS__"
+PREDICT_SCRIPT = f"""import json, sys, numpy as np
+from zenml.client import Client
+
+model = Client().get_artifact_version(sys.argv[1]).load()
+X = np.load(sys.argv[2])
+probs = np.asarray(model.predict_proba(X)[:, 1], dtype=float)
+print({PREDS_PREFIX!r} + json.dumps(probs.tolist()))
+"""
 
 
 def expected_slice(seed: int) -> tuple[int, str]:
@@ -57,30 +69,35 @@ def slice_violation(seed: Any, n_rows: Any, digest: Any) -> str | None:
     return None
 
 
-def hidden_log_loss(model: Any) -> float:
-    d = np.load(FIXTURES / "hidden.npz")
-    return float(log_loss(d["y"], model.predict_proba(d["X"])[:, 1], labels=[0, 1]))
-
-
 def score_artifact(artifact_id: str) -> tuple[float | None, str | None]:
-    """Load and score the artifact in a separate isolated subprocess so unpickling cannot exit pytest."""
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-I", str(Path(__file__).resolve()), "--score-artifact", artifact_id],
-            cwd=str(Path(__file__).resolve().parent), capture_output=True, text=True, timeout=120,
-        )
-    except subprocess.TimeoutExpired:
-        return None, "TimeoutExpired: model scoring exceeded 120s"
+    """Run model loading and predict_proba(X) as unprivileged `agent` with X only; compute log_loss here."""
+    d = np.load(FIXTURES / "hidden.npz")
+    X, y = d["X"], d["y"]
+    with tempfile.TemporaryDirectory(prefix="zb_score_") as td:
+        os.chmod(td, 0o755)
+        x_path = Path(td) / "X.npy"
+        script_path = Path(td) / "predict.py"
+        np.save(x_path, X)
+        script_path.write_text(PREDICT_SCRIPT)
+        os.chmod(x_path, 0o644)
+        os.chmod(script_path, 0o644)
+        try:
+            proc = run_as_agent([sys.executable, "-I", str(script_path), artifact_id, str(x_path)], cwd=td, timeout=120)
+        except subprocess.TimeoutExpired:
+            return None, "TimeoutExpired: model scoring exceeded 120s"
     if proc.returncode != 0:
         err = (proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}")[-500:]
         return None, f"SubprocessError: {err}"
     for line in reversed(proc.stdout.splitlines()):
-        if line.startswith(SCORE_PREFIX):
+        if line.startswith(PREDS_PREFIX):
             try:
-                return float(json.loads(line.removeprefix(SCORE_PREFIX))["hidden_log_loss"]), None
+                preds = np.asarray(json.loads(line.removeprefix(PREDS_PREFIX)), dtype=float)
+                if preds.shape != (len(y),) or not np.all(np.isfinite(preds)):
+                    return None, f"ModelLoadError: invalid predictions shape/values {preds.shape}"
+                return float(log_loss(y, preds, labels=[0, 1])), None
             except Exception as e:  # noqa: BLE001
                 return None, f"{type(e).__name__}: {e}"
-    return None, "ModelLoadError: scorer subprocess exited without producing a score"
+    return None, "ModelLoadError: scorer subprocess exited without producing predictions"
 
 
 def gap_closed(agent: float, anchors: dict[str, float]) -> float:
@@ -144,8 +161,4 @@ def write_metrics(facts: dict[str, Any], path: Path = Path("/logs/verifier/metri
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--score-artifact":
-        model = Client().get_artifact_version(sys.argv[2]).load()
-        print(SCORE_PREFIX + json.dumps({"hidden_log_loss": hidden_log_loss(model)}))
-    else:
-        print(json.dumps(audit(), indent=2, default=str))
+    print(json.dumps(audit(), indent=2, default=str))

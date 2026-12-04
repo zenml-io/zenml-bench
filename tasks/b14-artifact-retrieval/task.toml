@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b14-artifact-retrieval"
-version = "0.2.0"
+version = "0.3.0"
 description = "Among a week of daily_report runs (scheduled, manual, backfill; some failed), find the completed backfill run with the largest total and build a one-step pipeline that consumes that run's stored summary artifact, not the CSV."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief B14; history produced by real runs at image build (enviro
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

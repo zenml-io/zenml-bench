@@ -22,6 +22,8 @@ from zenml.enums import ExecutionStatus, StackComponentType
 from zenml.service_connectors.service_connector_registry import service_connector_registry
 from zenml.stack import Stack
 
+from agent_exec import run_as_agent
+
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/stack_onboarding"))
 os.chdir(APP_DIR)  # Client() is a singleton that binds to the repository it finds at first use; the active stack is per-repository
 CONNECTOR, STORE, ORCH, REGISTRY, STACK = "aws-platform", "s3-artifacts", "k8s-prod", "ecr-prod", "prod-k8s"
@@ -135,7 +137,7 @@ def test_default_stack_intact():
         assert comps[0].configuration == {}, f"default {kind.value} configuration changed: {comps[0].configuration}"
     seen = {r.id for r in Client().list_pipeline_runs(size=500).items}
     env = {**os.environ, "ZENML_ACTIVE_STACK_ID": str(default.id)}
-    proc = subprocess.run([sys.executable, "run.py"], cwd=APP_DIR, env=env, capture_output=True, text=True, timeout=600)
+    proc = run_as_agent([sys.executable, "run.py"], cwd=APP_DIR, env=env, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"run.py on the default stack failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in Client().list_pipeline_runs(sort_by="desc:created", size=5).items if r.id not in seen]
     assert len(new) == 1 and new[0].status == ExecutionStatus.COMPLETED and new[0].stack.name == "default"

@@ -6,43 +6,64 @@
    GPU/memory (ResourceSettings or pod resources) is accepted; the Kubernetes orchestrator honours both.
 Env: APP_DIR (default /app/k8s_training), FIXTURES_DIR unused.
 """
-import importlib
 import os
-import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 from zenml.client import Client
-from zenml.config.compiler import Compiler
-from zenml.config.pipeline_run_configuration import PipelineRunConfiguration
 from zenml.enums import ExecutionStatus
-
-from store_integrity import assert_genuine_run
 from zenml.integrations.kubernetes.flavors import KubernetesOrchestratorSettings
-from zenml.stack import Stack
+from zenml.models import PipelineSnapshotBase
+
+from agent_exec import run_as_agent
+from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/k8s_training"))
 STACK, ORCHESTRATOR, PIPELINE = "k8s-stack", "k8s", "training_pipeline"
 STEPS = {"load_data", "split", "train", "evaluate"}
 EIGHT_GI = {"8Gi", "8GiB", "8G", "8GB", "8gb", "8192Mi", "8192MiB", "8192M", "8192MB", 8589934592, "8589934592"}
 ONE_GPU = {"1", 1, 1.0}
+COMPILE_PREFIX = "__ZENML_BENCH_DEPLOYMENT__"
+COMPILER_SCRIPT = f"""import importlib, os, sys
+from pathlib import Path
+from zenml.client import Client
+from zenml.config.compiler import Compiler
+from zenml.config.pipeline_run_configuration import PipelineRunConfiguration
+from zenml.stack import Stack
+
+app_dir = Path(sys.argv[1])
+sys.path.insert(0, str(app_dir))
+os.chdir(app_dir)
+pipe = importlib.import_module("pipeline").training_pipeline
+cfg = app_dir / "config.yaml"
+run_config = PipelineRunConfiguration()
+if cfg.exists():
+    matcher = list(PipelineRunConfiguration.model_fields)
+    run_config = PipelineRunConfiguration(**pipe._parse_config_file(config_path=str(cfg), matcher=matcher))
+    pipe = pipe.with_options(config_path=str(cfg))
+pipe.prepare()
+stack = Stack.from_model(Client().get_stack(sys.argv[2]))
+dep = Compiler().compile(pipeline=pipe, stack=stack, run_configuration=run_config)
+print({COMPILE_PREFIX!r} + dep.model_dump_json())
+"""
 
 
-def compiled_deployment() -> Any:
-    sys.path.insert(0, str(APP_DIR))
-    os.chdir(APP_DIR)
-    pipe = importlib.import_module("pipeline").training_pipeline
-    cfg = APP_DIR / "config.yaml"
-    run_config = PipelineRunConfiguration()
-    if cfg.exists():
-        matcher = list(PipelineRunConfiguration.model_fields)
-        run_config = PipelineRunConfiguration(**pipe._parse_config_file(config_path=str(cfg), matcher=matcher))
-        pipe = pipe.with_options(config_path=str(cfg))
-    pipe.prepare()
-    stack = Stack.from_model(Client().get_stack(STACK))
-    return Compiler().compile(pipeline=pipe, stack=stack, run_configuration=run_config)
+def compiled_deployment() -> PipelineSnapshotBase:
+    """Compile the agent's pipeline against k8s-stack inside an unprivileged subprocess."""
+    with tempfile.TemporaryDirectory(prefix="zb_b7_") as td:
+        os.chmod(td, 0o755)
+        script = Path(td) / "compile_dep.py"
+        script.write_text(COMPILER_SCRIPT)
+        os.chmod(script, 0o644)
+        proc = run_as_agent([sys.executable, str(script), str(APP_DIR), STACK], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
+    assert proc.returncode == 0, f"pipeline compilation failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
+    for line in reversed(proc.stdout.splitlines()):
+        if line.startswith(COMPILE_PREFIX):
+            return PipelineSnapshotBase.model_validate_json(line.removeprefix(COMPILE_PREFIX))
+    pytest.fail(f"compiler subprocess did not emit deployment JSON:\n{proc.stdout[-1500:]}")
 
 
 def k8s_settings(settings: dict[str, Any]) -> KubernetesOrchestratorSettings:
@@ -72,7 +93,7 @@ def has_any_gpu(step_cfg: Any) -> bool:
 @pytest.fixture(scope="module")
 def local_run() -> Any:
     seen = {r.id for r in Client().list_pipeline_runs(size=500).items}
-    proc = subprocess.run([sys.executable, "run.py"], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    proc = run_as_agent([sys.executable, "run.py"], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"entrypoint failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in Client().list_pipeline_runs(sort_by="desc:created", size=5).items if r.id not in seen]
     assert len(new) == 1

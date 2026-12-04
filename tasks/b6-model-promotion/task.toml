@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b6-model-promotion"
-version = "0.2.0"
+version = "0.3.0"
 description = "Two versions of a forecasting model are registered with a validation metric; promote the better one to production and make the batch inference pipeline follow the production stage rather than the latest version, including on reruns with the same input."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief B6; the cache-across-promotion trap was found while spiki
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

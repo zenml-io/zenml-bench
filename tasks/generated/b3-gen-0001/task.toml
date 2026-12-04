@@ -18,6 +18,7 @@ generator_params = '{"pipeline": "model_refresh", "loader": "load_data", "traine
 conditions_supported = ["bare", "skill", "mcp"]
 
 [agent]
+user = "agent"
 timeout_sec = 1800.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

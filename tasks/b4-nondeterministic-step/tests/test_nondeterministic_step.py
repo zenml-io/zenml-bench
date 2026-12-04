@@ -19,6 +19,7 @@ import pytest
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/sampling"))
@@ -29,7 +30,7 @@ N = int(json.loads((FIXTURES / "expected.json").read_text())["n"])
 
 def run_entrypoint(n: int) -> Any:
     seen = {r.id for r in Client().list_pipeline_runs(size=500).items}
-    proc = subprocess.run([sys.executable, "run.py", "--n", str(n)], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    proc = run_as_agent([sys.executable, "run.py", "--n", str(n)], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"entrypoint failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in Client().list_pipeline_runs(sort_by="desc:created", size=5).items if r.id not in seen]
     assert len(new) == 1, f"expected exactly one new run, found {len(new)}"

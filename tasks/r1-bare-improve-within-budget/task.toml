@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/r1-bare-improve-within-budget"
-version = "0.2.0"
+version = "0.3.0"
 description = "Comparison variant of R1 with no framework: at most 12 rows in results.tsv, lower validation log loss, copy the chosen run's model file to best_model.pkl; graded by re-scoring that file on hidden data."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "design brief R1-bare (the with/without-ZenML comparison); identical pr
 conditions_supported = ["bare"]
 
 [agent]
+user = "agent"
 timeout_sec = 2400.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

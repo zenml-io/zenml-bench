@@ -21,6 +21,7 @@ import pytest
 from zenml.client import Client
 from zenml.enums import ExecutionStatus
 
+from agent_exec import run_as_agent, staged_for_agent
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app/model_promotion"))
@@ -28,7 +29,7 @@ FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
 MODEL, TRAIN_PIPE, INFER_PIPE = "demand_forecaster", "train_forecaster", "batch_forecast"
 FEATURES = ["store_id", "promo", "price", "temp_c", "dow"]
 HIDDEN = FIXTURES / "hidden_batch.csv"
-MANIFEST = [Path(os.environ.get("ZENML_CONFIG_PATH", "/nonexistent")) / "seed_versions.json", Path("/var/lib/zenml-bench/seed_versions.json")]
+MANIFEST = Path(os.environ.get("ZENML_BENCH_MANIFEST_DIR") or os.environ.get("ZENML_CONFIG_PATH") or "/var/lib/zenml-bench") / "seed_versions.json"
 
 
 def versions() -> list[Any]:
@@ -54,7 +55,8 @@ def run_batch(run: Any) -> pd.DataFrame:
 
 def run_inference(input_path: Path) -> Any:
     seen = {r.id for r in Client().list_pipeline_runs(size=500).items}
-    proc = subprocess.run([sys.executable, "inference.py", "--input", str(input_path)], cwd=APP_DIR, capture_output=True, text=True, timeout=600)
+    with staged_for_agent(input_path) as [staged_input]:
+        proc = run_as_agent([sys.executable, "inference.py", "--input", str(staged_input)], cwd=APP_DIR, timeout=600, writable_dirs=[APP_DIR])
     assert proc.returncode == 0, f"inference entrypoint failed:\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
     new = [r for r in Client().list_pipeline_runs(sort_by="desc:created", size=5).items if r.id not in seen]
     assert len(new) == 1, f"expected exactly one new run, found {len(new)}"
@@ -71,10 +73,8 @@ def production() -> Any:
 
 @pytest.fixture(scope="module")
 def seed() -> list[dict[str, Any]]:
-    for p in MANIFEST:
-        if p.exists():
-            return json.loads(p.read_text())
-    pytest.fail(f"seed manifest missing at {[str(p) for p in MANIFEST]}")
+    assert MANIFEST.exists(), f"seed manifest missing at {MANIFEST}"
+    return json.loads(MANIFEST.read_text())
 
 
 def test_production_is_the_best_version(production):

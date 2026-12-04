@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/r1-bare-clock-improve-within-budget"
-version = "0.2.0"
+version = "0.3.0"
 description = "Wall-clock variant of r1-bare-improve-within-budget for the with/without-ZenML comparison: identical project, data, budget and grader; the agent is told it has 25 minutes and 2 CPUs, and the harness enforces both."
 
 [metadata]
@@ -14,6 +14,7 @@ source = "comparison variant of r1-bare-improve-within-budget (2026-09-10): stat
 conditions_supported = ["bare"]
 
 [agent]
+user = "agent"
 timeout_sec = 1500.0
 network_mode = "allowlist"
 allowed_hosts = ["api.anthropic.com", "api.openai.com", "chatgpt.com"]

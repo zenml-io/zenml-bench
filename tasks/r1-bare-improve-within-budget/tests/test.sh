@@ -4,6 +4,10 @@ set -uo pipefail
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOG_DIR="${VERIFIER_LOG_DIR:-/logs/verifier}"
 mkdir -p "$LOG_DIR"
+if [ "$(id -u)" -eq 0 ]; then
+  chmod 700 "$TESTS_DIR" "$LOG_DIR"
+  [ -d /var/lib/zenml-bench ] && chmod 700 /var/lib/zenml-bench
+fi
 rm -f "$LOG_DIR/metrics.json" "$LOG_DIR/junit.xml" "$LOG_DIR/reward.json" "$LOG_DIR/reward.txt"
 PY="/usr/local/bin/python"
 [ -x "$PY" ] || PY="$(command -v python)"

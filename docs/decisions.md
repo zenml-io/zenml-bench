@@ -870,3 +870,17 @@ Patronus AI audited `zenml/zenml-bench` v0.1 as part of their 64-benchmark rewar
 **Deferred past v0.2 (structural, noted transparently on issue #1):**
 - Two-user container isolation (`agent` vs `root`, as already used in `kitaru-bench`) so the agent cannot modify `/var/lib/zenml-bench/seed_*.json`, Python `site-packages`, or `results.tsv`.
 - Grader-side retraining of the promoted config in `r1`/`r2` (necessary for full adversarial resistance when the agent can edit `research.py` or `train.py`).
+
+
+## 2026-12-04 — ZenML Bench v0.3 two-user isolation (closes issue #1)
+
+Completed the first of the two structural follow-ups from Patronus AI's audit (`zenml-io/zenml-bench#1`) and documented the design choice on the second:
+
+- **Two-user container isolation (`agent` vs `root`) across all 18 tasks (and 10 generated tasks + `scripts/generate_instances.py`).**
+  - `shared/base/Dockerfile` creates non-root user `agent`, sets `ZENML_CONFIG_PATH=/home/agent/.config/zenml` (owned by `agent:agent`) and `ZENML_BENCH_MANIFEST_DIR=/var/lib/zenml-bench` (owned by `root:root`, mode `700`), and makes `/opt/zenml-docs` and `/opt/mcp-zenml` world-readable.
+  - Every task Dockerfile hands `/app` and `/home/agent` to `agent:agent` and keeps `/var/lib/zenml-bench` mode `700`. Every `task.toml` sets `user = "agent"` under `[agent]`.
+  - All 6 seeded `setup_store.sh` scripts and graders read `ZENML_BENCH_MANIFEST_DIR` first (falling back to `ZENML_CONFIG_PATH` under local non-root `grade_local.sh`), so seed manifests stay out of `agent`'s reach inside containers.
+  - `tests/test.sh` runs `chmod 700` on `/tests`, `/logs/verifier`, and `/var/lib/zenml-bench` when running as `root` before pytest starts.
+  - `shared/checks/agent_exec.py` (synced into every task's `tests/` by `scripts/sync_checks.sh`) provides `run_as_agent()` and `staged_for_agent()`: before spawning agent code, it restores `agent:agent` ownership on `$ZENML_CONFIG_PATH` and `$APP_DIR` (so SQLite WAL/SHM files or artifacts created by the root grader stay writable by `agent`), then drops privileges via `subprocess.run(..., user=uid, group=gid)`. `b2`, `b5`, and `b6` stage their hidden input CSVs/loader script into a temp dir readable by `agent` while keeping `/tests` mode `700`. `b7` compiles the agent's pipeline inside an unprivileged subprocess instead of importing `pipeline.py` as `root`.
+  - Research graders (`verify.py`, `verify_bare.py`) run model unpickling and `predict_proba(X)` inside an isolated, unprivileged `agent` subprocess given **only `X`** (never `y`), and compute `log_loss(y, preds)` back in the root grader process.
+- **Explicit design choice on grader-side retraining for `r1*` / `r2` (not adopted).** Keeping `research.py` / `train.py` freely editable without forcing a fixed `fit_model(X, y, config, seed)` contract preserves natural coding-agent workflows for evaluation. For adversarial RL training on research loops, `r1-clock` and `r1-bare-clock` already enforce an uncheatable 25-minute wall-clock budget; enforcing an adversarial 12-run budget would also require hiding `data/train.npz` behind a root-owned training oracle, which would stop looking like real ZenML usage.

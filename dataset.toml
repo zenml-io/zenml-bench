@@ -4,8 +4,8 @@
 
 [dataset]
 name = "zenml/zenml-bench"
-version = "0.2.0"
-description = "ZenML Bench v0.2: 18 Harbor tasks where coding agents build, fix, configure and research with real ZenML 0.96.4; graded on the state ZenML recorded. https://github.com/zenml-io/zenml-bench"
+version = "0.3.0"
+description = "ZenML Bench v0.3: 18 Harbor tasks where coding agents build, fix, configure and research with real ZenML 0.96.4; graded on the state ZenML recorded. https://github.com/zenml-io/zenml-bench"
 keywords = [ "zenml", "mlops", "agents", "pipelines",]
 [[dataset.authors]]
 name = "Alex Strick van Linschoten"
@@ -13,73 +13,73 @@ name = "Alex Strick van Linschoten"
 
 [[tasks]]
 name = "zenml/b1-source-root-repair"
-digest = "sha256:91b24554b30a2664570fb4c2a3322a2b592e5219463dff3f1c331d17598899b9"
+digest = "sha256:0a4f165aa790131365179030e1638b2398e430e1c44c408a0473de1ab15e807e"
 
 [[tasks]]
 name = "zenml/b10-why-did-it-fail"
-digest = "sha256:06ad0a6966041fe06cdc724a6af8b0ac746020759ceb7b98e37273a3dddf96e3"
+digest = "sha256:5da90595d0c41bc63f544d20ad32cd8c257cf8eb0134de445193df2a9d01f052"
 
 [[tasks]]
 name = "zenml/b10h-why-did-it-fail-hard"
-digest = "sha256:04af415279bd264d629192461d3f92d96d051cfe80219a74180ce0b012e65a51"
+digest = "sha256:0b29b2d0a305fadb2f1345bdb20b4686ef6fe8ce97691dc3ab9def8723befc0c"
 
 [[tasks]]
 name = "zenml/b11-stack-registration"
-digest = "sha256:235f5f91f781ccc1f1142606b0804558b60d5aa7470b6629f1afdc621f7422ac"
+digest = "sha256:4f8fb7266fddea2a05c58dd236869b136ef4e7ad64b68bdec1769604cd816d00"
 
 [[tasks]]
 name = "zenml/b14-artifact-retrieval"
-digest = "sha256:8bfd90635c9fa6046d8e988a95600697ba1950b018fb97637e0de1b79bb103ca"
+digest = "sha256:3cac1a47e6a33857dcfdce0e10e84b620d8440bcfb1b2700783e930fe61c85c8"
 
 [[tasks]]
 name = "zenml/b14h-artifact-retrieval-hard"
-digest = "sha256:c86027d1111756f7dc967685a8d22334f392d04c0d663f45421132e2f74ff4d1"
+digest = "sha256:1dceb538ed31e1b13768e45f523119acf20ad85b430a79a6b95ede2650e7287f"
 
 [[tasks]]
 name = "zenml/b2-script-to-pipeline"
-digest = "sha256:e295400dd15ae48f6a2986d16c6a886bd63f0c144a8ca4def16a94145f1f5d44"
+digest = "sha256:bb56b7298099da80aced3f20c489039ef4d75ac9c4fc59edd98b0be925bc7a72"
 
 [[tasks]]
 name = "zenml/b3-stale-cache"
-digest = "sha256:1e5dbfd7ff0bba71327b6e5b1c4bb67b77a3e0a35d011956aec46752ed956bdc"
+digest = "sha256:23b983830fa100b520b29e76fc2e7a461082bb892d9ee4d86cd4269383b62102"
 
 [[tasks]]
 name = "zenml/b4-nondeterministic-step"
-digest = "sha256:2c5cd7437decb27050280c1a9904150138e13486790b9a3cbcc312e6cbb5e222"
+digest = "sha256:f7ffccf075fa9ab81b53c89073155212f6e3d4f7cb4607c5144df824e38d9409"
 
 [[tasks]]
 name = "zenml/b5-custom-materializer"
-digest = "sha256:b36fbf048110122da03e5be6b7f9a303c283c1ea5c076389e47e12e2cd1b24c3"
+digest = "sha256:b760632a9cdbb64b9d32e06c161171bc9d96c5cb3c8a4d417a5042eab91132eb"
 
 [[tasks]]
 name = "zenml/b6-model-promotion"
-digest = "sha256:8c6d13087382627aa23aeedea49ae42c6ebce168f7433404c6756e425ac09991"
+digest = "sha256:23bea8e44c2b5b16de20c28a78b4b4a7193cacfe194eaf389b0bb4d872dc46f6"
 
 [[tasks]]
 name = "zenml/b7-kubernetes-settings"
-digest = "sha256:d1695a8ecc242b36d3e071451397982af3c84778841d264c22686a5b7a03d2e9"
+digest = "sha256:cbb20ab0c54bae40768f884391c63bd19dd54c1a0162a1074ccf1c9fd1a978f6"
 
 [[tasks]]
 name = "zenml/b9-modernise-old-api"
-digest = "sha256:17555c0658423981ad34ca784ddd1c8cb594a7895b9a14a5592f3c5b24d00406"
+digest = "sha256:2e151f6874967622dd00bd86d1fea7981df596d129a6b1d970c7a5042e4fe8c1"
 
 [[tasks]]
 name = "zenml/r1-bare-clock-improve-within-budget"
-digest = "sha256:490eef15c3dbd4fe661caa8fab4b2ffec2b74d00a067ee2cca507d8f8ba678a4"
+digest = "sha256:f257b8ccdb0b113b27b92fd1ac928b5065075518d022e8be2d883bff585d669e"
 
 [[tasks]]
 name = "zenml/r1-bare-improve-within-budget"
-digest = "sha256:4fb5d2ca278d96e5dd1dfdbad9a5a3bdb4a1ff6c1492a1c8b907f088c61669e6"
+digest = "sha256:8a5364b71f35d99699b117ea9fa679574b0922d82135de9b571e26b9850429d0"
 
 [[tasks]]
 name = "zenml/r1-clock-improve-within-budget"
-digest = "sha256:f516dd6d788963b96f16d5b7c1909af5bce67c54067ea661ac8fd32719e83c90"
+digest = "sha256:bed59830f124a4c4ae7899672b2c4cfdecb92b17c49d3cd4ac6d91f8714d6818"
 
 [[tasks]]
 name = "zenml/r1-improve-within-budget"
-digest = "sha256:7098355f6ef6c1e3eccc2ab36bbb8e2a9fbda32917c96484ded6c135a0c0b184"
+digest = "sha256:8310e68f46c23645a30315c56bc8525eccf96c6f50e42ee6b660a431f6a3f740"
 
 [[tasks]]
 name = "zenml/r2-screen-then-confirm"
-digest = "sha256:b62c4bbc28f4092122da316b7a312ad4ce14a9a9911b36fa099f0c3d2e618981"
+digest = "sha256:6961106f29c445dde231ed0e9504235a60e3a716514b3101800e1a6f193bfa19"
 
