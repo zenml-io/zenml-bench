@@ -18,14 +18,14 @@ import verifiers.v1 as vf
 from verifiers.v1.tasksets.harbor import HarborConfig, HarborTask, HarborTaskset
 
 REPO = "zenml-io/zenml-bench"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 class ZenmlBenchConfig(HarborConfig):
     # Hub id once public (`harbor publish --public`): "zenml/zenml-bench@0.1.0". Until then, resolve the dataset
     # from the repo's registry.json via Harbor's --repo route, pinned to the v0.1 tag (no Hub credentials needed).
     dataset: str = f"zenml-bench@{VERSION}"
-    repo: str | None = f"{REPO}@v0.1"
+    repo: str | None = f"{REPO}@v0.2"
     registry_path: Path | None = Path("registry.json")
     # One prebuilt image per task; `{task}` is the task directory name (b10-why-did-it-fail, ...). The default is
     # the tag `scripts/build_task_images.sh` produces for the local docker runtime; override with a registry ref

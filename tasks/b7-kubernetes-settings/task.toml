@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b7-kubernetes-settings"
-version = "0.1.0"
+version = "0.2.0"
 description = "Configure the train step of a pipeline for the team's Kubernetes orchestrator (GPU, memory, node selector, service account) without running it there; the pipeline must still run locally."
 
 [metadata]

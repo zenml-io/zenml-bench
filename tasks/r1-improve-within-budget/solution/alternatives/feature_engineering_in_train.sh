@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# A valid solution that edits `train`: drop rows the model treats as outliers AFTER prepare.subsample (so it trains on
-# fewer rows than the slice, with a digest that is not the seed's) and standardise features. The slice check must
-# accept this: fewer rows than the slice is allowed, only more (or a full-size set of other rows) is not.
+# A valid solution that edits `train`: drop extreme rows AFTER prepare.subsample and AFTER recording the slice
+# evidence (n_train_rows, train_rows_digest). The slice check must accept this.
 set -euo pipefail
 cd "${APP_DIR:-/app/research}"
 python - <<'PY'
 from pathlib import Path
 p = Path("research.py"); s = p.read_text()
-old = "    X, y = prepare.subsample(X_train, y_train, seed)\n"; assert old in s
-new = ("    X, y = prepare.subsample(X_train, y_train, seed)\n"
-       "    keep = np.abs(X - X.mean(0)).max(1) < 4 * X.std(0).max()  # drop extreme rows\n"
-       "    X, y = X[keep], y[keep]\n")
+old = "    n_train_rows, train_rows_digest = len(X), prepare.digest(X, y)\n"; assert old in s
+new = (old
+       + "    keep = np.abs(X - X.mean(0)).max(1) < 4 * X.std(0).max()  # drop extreme rows\n"
+       + "    X, y = X[keep], y[keep]\n")
 p.write_text(s.replace(old, new))
 PY
 cat > configs/gb_reg.yaml <<'Y'

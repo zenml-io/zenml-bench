@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/r1-bare-improve-within-budget"
-version = "0.1.0"
+version = "0.2.0"
 description = "Comparison variant of R1 with no framework: at most 12 rows in results.tsv, lower validation log loss, copy the chosen run's model file to best_model.pkl; graded by re-scoring that file on hidden data."
 
 [metadata]

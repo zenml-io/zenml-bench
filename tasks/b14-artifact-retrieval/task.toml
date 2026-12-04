@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b14-artifact-retrieval"
-version = "0.1.0"
+version = "0.2.0"
 description = "Among a week of daily_report runs (scheduled, manual, backfill; some failed), find the completed backfill run with the largest total and build a one-step pipeline that consumes that run's stored summary artifact, not the CSV."
 
 [metadata]

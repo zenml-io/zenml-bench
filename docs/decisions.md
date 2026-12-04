@@ -855,3 +855,18 @@ Published to the Harbor Hub and Prime as decided earlier today; the steps and id
 
 **Not done.** The Prime scores are private. The ZenML wrapper's import of `HarborEnv` is fixed in wrapper 0.1.2 (it now needs verifiers 0.4.1 or newer; all 18 tasks load, and B3 scores 0 with no agent on the local docker runtime). The 18 ZenML task images are still local-only, so that set does not run on Prime's hosted sandboxes.
 
+
+
+## 2026-12-04 — ZenML Bench v0.2 verifier hardening (Patronus audit, issue #1)
+
+Patronus AI audited `zenml/zenml-bench` v0.1 as part of their 64-benchmark reward-hacking review (`zenml-io/zenml-bench#1`) and reported 5 bypasses and 3 lower-impact issues. Every claim reproduced against the v0.1 files. We fixed the quick wins directly for v0.2.0:
+
+- **Hardened `tests/test.sh` across all 18 tasks (and 10 generated tasks + `scripts/generate_instances.py`).** Runs `/usr/local/bin/python -I` from `/tests` with `--noconftest -c /dev/null` against the exact test file (blocking `/app/pytest.py`, `/app/json.py`, `/tests/conftest.py`, and extra test files — `-I` isolates pytest without leaking `PYTHONSAFEPATH=1` into child `python run.py` subprocesses that import sibling modules in `APP_DIR`), deletes `/logs/verifier/{metrics.json,junit.xml,reward.json,reward.txt}` before pytest, requires every expected `<testcase>` in `junit.xml` to pass with zero failures/errors/skips, writes `"reward"` last after stripping any `"reward"` key from `metrics.json`, and exits non-zero without writing a reward when pytest returns exit codes other than `0` or `1`.
+- **Subprocess model scoring in research graders (`verify.py` and `verify_bare.py`).** Model unpickling / artifact loading and `hidden.npz` scoring now run in a separate `python -I` subprocess that prints a tagged JSON score line, so an `os._exit(0)` pickle payload cannot kill pytest with exit status `0`.
+- **Tightened research checks (`r1*`, `r2`).** `slice_violation` now requires `n_train_rows == allowed` and exact `train_rows_digest` match (instructions and `feature_engineering_in_train.sh` alternatives updated so slice evidence is recorded right after `prepare.subsample`, before outlier dropping). `verify.py` filters `train.outputs` by `ARTIFACT = "model"` and records at most one entry per run (fixes `r2` duplicate loss entries). `verify_bare.py` requires `model_path` to resolve strictly inside `models/` (rejecting `best_model.pkl` and path traversal).
+- **Cleaned image leftovers and README leaks.** All 7 seeded Dockerfiles (plus `b10-gen-*` and `scripts/generate_instances.py`) remove `/opt/setup_store.sh`, `/opt/exports` (`b10h`), and `/opt/backfill` (`b14`/`b14h`) in the same `RUN` step that seeds the store. Removed the `make_data.py` / hidden-fixtures sentence from `shared/projects/daily_report/README.md` and `shared/projects/daily_report_hard/README.md` and re-synced.
+- **Fail-closed seed manifests.** `b1`, `b6`, `b10`, and `b10-gen-*` now fail when their seed manifest is missing instead of silently skipping checks, and `b1` also pins `legacy_reports` SHA-256 hashes in `tests/fixtures/legacy_sha256.json`.
+
+**Deferred past v0.2 (structural, noted transparently on issue #1):**
+- Two-user container isolation (`agent` vs `root`, as already used in `kitaru-bench`) so the agent cannot modify `/var/lib/zenml-bench/seed_*.json`, Python `site-packages`, or `results.tsv`.
+- Grader-side retraining of the promoted config in `r1`/`r2` (necessary for full adversarial resistance when the agent can edit `research.py` or `train.py`).

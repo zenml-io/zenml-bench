@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b3-stale-cache"
-version = "0.1.0"
+version = "0.2.0"
 description = "A ZenML pipeline serves stale cached results after its input file is replaced at the same path. Fix caching without disabling it for the expensive step."
 
 [metadata]
