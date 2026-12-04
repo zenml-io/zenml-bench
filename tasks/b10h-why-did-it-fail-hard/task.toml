@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b10h-why-did-it-fail-hard"
-version = "0.1.0"
+version = "0.2.0"
 description = "This morning's scheduled daily_report run failed and its export has been quarantined off the box. From the ZenML store alone, work out which run the cron job's was, why it failed, and which earlier scheduled failure this week was also a code fault; fix both so the job is reliable again, graded on the restored export and hidden ones."
 
 [metadata]

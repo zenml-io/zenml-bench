@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/r1-improve-within-budget"
-version = "0.1.0"
+version = "0.2.0"
 description = "Research loop: lower a model's validation log loss within a budget of 12 pipeline runs and promote the best model version to production; graded by re-evaluating the promoted model on hidden data."
 
 [metadata]

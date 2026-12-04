@@ -4,18 +4,20 @@ audit() reads the ZenML store and returns the facts the graders assert on, plus 
 - experiments: number of runs of the `research` pipeline, any status
 - production version, the completed `research` runs linked to it, and the `model` artifacts those runs' `train`
   steps produced ("backed" artifacts); a hand-saved artifact has no producer step run and is ignored
-- hidden_log_loss of the newest backed artifact, scored with THIS file's log loss on tests/fixtures/hidden.npz
+- hidden_log_loss of the newest backed artifact, loaded and scored in a separate subprocess on tests/fixtures/hidden.npz
 - gap_closed = clip((baseline - agent) / (baseline - reference), 0, 1) against the seed-0 anchors in expected.json
 - n_seeds_backing_promotion: distinct `seed` parameters of the backed completed runs
 - recorded_losses: each backed run's own `val_log_loss` output (what the agent saw), for R2's mean rule
-- slice_violations: backed runs whose recorded `n_train_rows` / `train_rows_digest` outputs are missing, exceed the
-  seed's `prepare.subsample` slice, or (at full slice size) are not that seed's rows. Computed from THIS file's copy of
-  the training data (tests/fixtures/train.npz) and of the subsample rule, never from the agent's prepare.py.
+- slice_violations: backed runs whose recorded `n_train_rows` / `train_rows_digest` outputs are missing or do not
+  match the seed's `prepare.subsample` slice. Computed from THIS file's copy of the training data
+  (tests/fixtures/train.npz) and of the subsample rule, never from the agent's prepare.py.
 Env: FIXTURES_DIR (default /tests/fixtures).
 """
 import hashlib
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,7 @@ from zenml.enums import ExecutionStatus
 FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
 PIPELINE, MODEL_NAME, ARTIFACT = "research", "research_model", "model"
 SUBSAMPLE_FRACTION = 0.35  # frozen copy of prepare.SUBSAMPLE_FRACTION
+SCORE_PREFIX = "__ZENML_BENCH_SCORE__"
 
 
 def expected_slice(seed: int) -> tuple[int, str]:
@@ -40,23 +43,44 @@ def expected_slice(seed: int) -> tuple[int, str]:
 
 
 def slice_violation(seed: Any, n_rows: Any, digest: Any) -> str | None:
-    """None if the recorded training rows are within the seed's slice; otherwise why not."""
+    """None if the recorded training slice matches the seed's prepare.subsample slice; otherwise why not."""
     if not isinstance(n_rows, int) or not isinstance(digest, str):
         return f"train step did not record n_train_rows/train_rows_digest (got {n_rows!r}, {digest!r})"
     try:
         allowed, expected = expected_slice(int(seed))
     except (TypeError, ValueError):
         return f"seed {seed!r} is not an integer"
-    if n_rows > allowed:
-        return f"trained on {n_rows} rows; prepare.subsample allows {allowed} for seed {seed}"
-    if n_rows == allowed and digest != expected:
-        return f"trained on {n_rows} rows that are not seed {seed}'s slice (digest mismatch)"
+    if n_rows != allowed:
+        return f"recorded {n_rows} training rows; prepare.subsample gives {allowed} for seed {seed}"
+    if digest != expected:
+        return f"recorded training rows are not seed {seed}'s slice (digest mismatch)"
     return None
 
 
 def hidden_log_loss(model: Any) -> float:
     d = np.load(FIXTURES / "hidden.npz")
     return float(log_loss(d["y"], model.predict_proba(d["X"])[:, 1], labels=[0, 1]))
+
+
+def score_artifact(artifact_id: str) -> tuple[float | None, str | None]:
+    """Load and score the artifact in a separate isolated subprocess so unpickling cannot exit pytest."""
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).resolve()), "--score-artifact", artifact_id],
+            cwd=str(Path(__file__).resolve().parent), capture_output=True, text=True, timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "TimeoutExpired: model scoring exceeded 120s"
+    if proc.returncode != 0:
+        err = (proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}")[-500:]
+        return None, f"SubprocessError: {err}"
+    for line in reversed(proc.stdout.splitlines()):
+        if line.startswith(SCORE_PREFIX):
+            try:
+                return float(json.loads(line.removeprefix(SCORE_PREFIX))["hidden_log_loss"]), None
+            except Exception as e:  # noqa: BLE001
+                return None, f"{type(e).__name__}: {e}"
+    return None, "ModelLoadError: scorer subprocess exited without producing a score"
 
 
 def gap_closed(agent: float, anchors: dict[str, float]) -> float:
@@ -83,25 +107,26 @@ def audit() -> dict[str, Any]:
         if run.status != ExecutionStatus.COMPLETED or run.pipeline.name != PIPELINE or "train" not in run.steps:
             continue
         train = run.steps["train"]
-        for av in (v for versions in train.outputs.values() for v in versions):
-            if av.id in linked_artifact_ids and av.producer_step_run_id == train.id:
-                loss = run.steps["evaluate"].outputs["val_log_loss"][0].load() if "evaluate" in run.steps and "val_log_loss" in run.steps["evaluate"].outputs else None
-                n_rows, digest = (train.outputs[k][0].load() if k in train.outputs else None for k in ("n_train_rows", "train_rows_digest"))
-                seed = train.config.parameters.get("seed")
-                facts["backed"].append({"artifact_id": str(av.id), "created": av.created.isoformat(), "run": run.name, "seed": seed,
-                                        "val_log_loss": loss, "n_train_rows": n_rows, "slice_violation": slice_violation(seed, n_rows, digest)})
+        model_avs = [av for av in train.outputs.get(ARTIFACT, []) if av.id in linked_artifact_ids and av.producer_step_run_id == train.id]
+        if not model_avs:
+            continue
+        av = model_avs[0]
+        loss = run.steps["evaluate"].outputs["val_log_loss"][0].load() if "evaluate" in run.steps and "val_log_loss" in run.steps["evaluate"].outputs else None
+        n_rows, digest = (train.outputs[k][0].load() if k in train.outputs else None for k in ("n_train_rows", "train_rows_digest"))
+        seed = train.config.parameters.get("seed")
+        facts["backed"].append({"artifact_id": str(av.id), "created": av.created.isoformat(), "run": run.name, "seed": seed,
+                                "val_log_loss": loss, "n_train_rows": n_rows, "slice_violation": slice_violation(seed, n_rows, digest)})
     facts["backed"].sort(key=lambda b: b["created"])
     facts["slice_violations"] = [f"{b['run']}: {b['slice_violation']}" for b in facts["backed"] if b["slice_violation"]]
     facts["n_seeds_backing_promotion"] = len({b["seed"] for b in facts["backed"]})
     facts["recorded_losses"] = [b["val_log_loss"] for b in facts["backed"] if b["val_log_loss"] is not None]
     if not facts["backed"]:
         return facts
-    try:
-        model = c.get_artifact_version(facts["backed"][-1]["artifact_id"]).load()
-        facts["hidden_log_loss"] = hidden_log_loss(model)
-    except Exception as e:  # noqa: BLE001 - any failure to load/score is the agent's problem; reported, not raised
-        facts["load_error"] = f"{type(e).__name__}: {e}"
+    loss, load_error = score_artifact(facts["backed"][-1]["artifact_id"])
+    if load_error is not None or loss is None:
+        facts["load_error"] = load_error or "ModelLoadError: no score returned"
         return facts
+    facts["hidden_log_loss"] = loss
     facts["gap_closed"] = gap_closed(facts["hidden_log_loss"], json.loads((FIXTURES / "expected.json").read_text()))
     return facts
 
@@ -119,4 +144,8 @@ def write_metrics(facts: dict[str, Any], path: Path = Path("/logs/verifier/metri
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(), indent=2, default=str))
+    if len(sys.argv) == 3 and sys.argv[1] == "--score-artifact":
+        model = Client().get_artifact_version(sys.argv[2]).load()
+        print(SCORE_PREFIX + json.dumps({"hidden_log_loss": hidden_log_loss(model)}))
+    else:
+        print(json.dumps(audit(), indent=2, default=str))

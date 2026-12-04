@@ -3,4 +3,4 @@ FROM zenml-bench/base:0.96.4
 COPY daily_report /app/daily_report
 COPY setup_store.sh /opt/setup_store.sh
 WORKDIR /app/daily_report
-RUN zenml init && bash /opt/setup_store.sh
+RUN zenml init && bash /opt/setup_store.sh && rm -f /opt/setup_store.sh

@@ -74,7 +74,7 @@ def seed() -> list[dict[str, Any]]:
     for p in MANIFEST:
         if p.exists():
             return json.loads(p.read_text())
-    return []
+    pytest.fail(f"seed manifest missing at {[str(p) for p in MANIFEST]}")
 
 
 def test_production_is_the_best_version(production):
@@ -122,7 +122,7 @@ def test_seeded_versions_untouched(seed):
         mv = by_number.get(s["number"])
         assert mv is not None and str(mv.id) == s["id"], f"seeded version {s['number']} is missing or replaced"
         assert mae(mv) == pytest.approx(s["val_mae"], abs=1e-9), f"val_mae of version {s['number']} was changed"
-    assert len(by_number) == len(seed) or not seed, f"{len(by_number)} versions registered; {len(seed)} were seeded (no new training allowed)"
+    assert len(by_number) == len(seed), f"{len(by_number)} versions registered; {len(seed)} were seeded (no new training allowed)"
 
 
 def test_collateral():

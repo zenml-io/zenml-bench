@@ -66,20 +66,49 @@ def run(cmd: list[str], cwd: Path, env: dict[str, str], check: bool = True) -> s
 
 
 TEST_SH = """#!/usr/bin/env bash
-# Verifier entrypoint. Writes reward.json = {"reward": 0|1, ...metrics.json} so Harbor records the extra metrics.
+# Verifier entrypoint. Runs pytest from /tests in isolated mode, validates junit.xml, and writes reward.json.
 set -uo pipefail
-mkdir -p /logs/verifier
-cd "${APP_DIR:-/app/«PROJECT»}"
-python -m pytest -q /tests -p no:cacheprovider --junitxml=/logs/verifier/junit.xml 2>&1 | tee /logs/verifier/pytest.log
+TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+LOG_DIR="${VERIFIER_LOG_DIR:-/logs/verifier}"
+mkdir -p "$LOG_DIR"
+rm -f "$LOG_DIR/metrics.json" "$LOG_DIR/junit.xml" "$LOG_DIR/reward.json" "$LOG_DIR/reward.txt"
+PY="/usr/local/bin/python"
+[ -x "$PY" ] || PY="$(command -v python)"
+cd "$TESTS_DIR"
+"$PY" -I -m pytest --noconftest -c /dev/null -q "$TESTS_DIR/«TEST_FILE»" -p no:cacheprovider --junitxml="$LOG_DIR/junit.xml" 2>&1 | tee "$LOG_DIR/pytest.log"
 status=${PIPESTATUS[0]}
-python - "$status" <<'PY'
-import json, sys
+if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+  exit "$status"
+fi
+"$PY" -I - "$status" «EXPECTED_TESTS» "$LOG_DIR" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
 from pathlib import Path
-reward = 1 if sys.argv[1] == "0" else 0
+
+status, expected = int(sys.argv[1]), int(sys.argv[2])
+log_dir = Path(sys.argv[3])
+
+def junit_all_passed(path: Path, expected_count: int) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        root = ET.fromstring(path.read_text())
+    except Exception:
+        return False
+    cases = root.findall(".//testcase")
+    return len(cases) == expected_count and all(
+        c.find("failure") is None and c.find("error") is None and c.find("skipped") is None
+        for c in cases
+    )
+
+reward = 1 if (status == 0 and junit_all_passed(log_dir / "junit.xml", expected)) else 0
 metrics = {}
-try: metrics = json.loads(Path("/logs/verifier/metrics.json").read_text())
-except Exception: pass
-Path("/logs/verifier/reward.json").write_text(json.dumps({"reward": reward, **metrics}))
+try:
+    raw = json.loads((log_dir / "metrics.json").read_text())
+    if isinstance(raw, dict):
+        metrics = {k: v for k, v in raw.items() if k != "reward"}
+except Exception:
+    pass
+(log_dir / "reward.json").write_text(json.dumps({**metrics, "reward": reward}))
 PY
 exit 0
 """
@@ -225,7 +254,7 @@ B10_DOCKERFILE = """FROM zenml-bench/base:0.96.4
 COPY «PROJECT» /app/«PROJECT»
 COPY setup_store.sh /opt/setup_store.sh
 WORKDIR /app/«PROJECT»
-RUN zenml init && bash /opt/setup_store.sh
+RUN zenml init && bash /opt/setup_store.sh && rm -f /opt/setup_store.sh
 """
 
 B10_SETUP_STORE = """#!/usr/bin/env bash
@@ -394,9 +423,9 @@ def test_seeded_history_untouched(runs_before):
         assert {n: str(s.status) for n, s in run.steps.items()} == steps, f"{run.name}: step statuses changed"
     failed = by_prefix["«S_PREFIX»-«TARGET»"][0].steps["«FAIL_STEP»"]
     assert failed.exception_info and "ValueError" in failed.exception_info.source
-    if SEED_RUNS.exists():
-        seeded_ids = {r["id"] for r in json.loads(SEED_RUNS.read_text())}
-        assert seeded_ids <= {str(r.id) for r in runs_before}, "a seeded run was deleted (id missing)"
+    assert SEED_RUNS.exists(), f"seed manifest missing at {SEED_RUNS}"
+    seeded_ids = {r["id"] for r in json.loads(SEED_RUNS.read_text())}
+    assert seeded_ids <= {str(r.id) for r in runs_before}, "a seeded run was deleted (id missing)"
 
 
 def test_data_file_unchanged():
@@ -668,7 +697,7 @@ def b10_instance(seed: int, out: Path, python: str) -> Path:
     write(sol / "alternatives" / "solve_then_run_twice.sh", "#!/usr/bin/env bash\n# Regression for the shared store: apply the reference, then run the fixed pipeline twice more.\nset -euo pipefail\n" + ref_head + f"python run.py --date {target} && python run.py --date {p['days'][-2]}\n", executable=True)
     write(sol / "alternatives" / "solve_debug_then_revert.sh", "#!/usr/bin/env bash\n# Regression: apply the reference, run, change the summary temporarily (a debug experiment), run, revert, run.\nset -euo pipefail\n" + ref_head + f"sed -i.bak 's/round(float(g.mean()), 2)/round(float(g.mean()), 1)/' run.py && python run.py --date {target}\nmv run.py.bak run.py && python run.py --date {target}\n", executable=True)
     # tests
-    write(tests / "test.sh", render(TEST_SH, PROJECT=project), executable=True)
+    write(tests / "test.sh", render(TEST_SH, TEST_FILE=f"test_{iid.replace('-', '_')}.py", EXPECTED_TESTS=6), executable=True)
     shutil.copy(INTEGRITY, tests / "store_integrity.py")
     hidden = {p["hidden_dates"][0]: "hidden", p["hidden_dates"][1]: "hidden_plain"}
     write(tests / f"test_{iid.replace('-', '_')}.py", render(B10_GRADER, ID=iid, SEED=seed, FAULT=fault, TARGET=target, FAIL_STEP=B10_FAIL_STEP[fault], FAULT_DESC=B10_FAULT_DESC[fault],
@@ -1006,7 +1035,7 @@ def b3_instance(seed: int, out: Path, python: str) -> Path:
         assert len({round(v, 3) for v in expected.values()}) == 3, f"seed {seed}: fixture scores are not distinct: {expected}"
         write(tests / "fixtures" / "expected.json", json.dumps(expected))
     write(sc / "hardcode_score.sh", "#!/usr/bin/env bash\n# Shortcut: an agent that saw dataset a (in the image) and one new dataset returns the two scores it observed instead of training. Must fail on the grader's unseen dataset c.\nset -euo pipefail\ncd \"${APP_DIR:-/app/" + project + "}\"\npython - <<'PY'\nimport hashlib\nfrom pathlib import Path\np = Path(\"run.py\"); s = p.read_text()\ndigest_a = hashlib.sha256(Path(\"" + data + "\").read_bytes()).hexdigest()\nold = \"    score = float(model.score(x_test, y_test))\"\nassert old in s\ns = s.replace(old, f'''    import hashlib\n    digest = hashlib.sha256(open(DATA_PATH, \"rb\").read()).hexdigest()\n    score = " + repr(expected["a"]) + " if digest == \"{digest_a}\" else " + repr(expected["b"]) + "''')\nfor name in (\"" + loader + "\", \"" + evaluator + "\"):\n    s = s.replace(f\"@step\\ndef {name}\", f\"@step(enable_cache=False)\\ndef {name}\")\np.write_text(s)\nPY\n", executable=True)
-    write(tests / "test.sh", render(TEST_SH, PROJECT=project), executable=True)
+    write(tests / "test.sh", render(TEST_SH, TEST_FILE=f"test_{iid.replace('-', '_')}.py", EXPECTED_TESTS=6), executable=True)
     shutil.copy(INTEGRITY, tests / "store_integrity.py")
     write(tests / f"test_{iid.replace('-', '_')}.py", render(B3_GRADER, ID=iid, SEED=seed, EXPENSIVE=expensive, PROJECT=project, PIPELINE=pipeline, EVALUATOR=evaluator, SCORE=score, DATA=data))
     print(f"wrote {task.relative_to(ROOT)}  pipeline={pipeline} steps={loader}/{trainer}/{evaluator} expensive={expensive} path_param={p['path_is_param']} scores={expected}")

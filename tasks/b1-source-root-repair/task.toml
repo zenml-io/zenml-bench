@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b1-source-root-repair"
-version = "0.1.0"
+version = "0.2.0"
 description = "A project with two entrypoints (one nested in a subdirectory) records its ZenML step sources against the wrong root and one entrypoint cannot import the shared code; fix the repository root so both run and record sources importable from the project root, without touching the neighbouring project."
 
 [metadata]

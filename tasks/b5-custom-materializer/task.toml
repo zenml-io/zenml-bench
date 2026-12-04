@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b5-custom-materializer"
-version = "0.1.0"
+version = "0.2.0"
 description = "A training step returns a type ZenML cannot persist; the nightly run fails and the serving script cannot load the model. Make the artifact persist and load in a fresh process."
 
 [metadata]

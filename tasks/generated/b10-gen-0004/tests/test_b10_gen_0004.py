@@ -140,9 +140,9 @@ def test_seeded_history_untouched(runs_before):
         assert {n: str(s.status) for n, s in run.steps.items()} == steps, f"{run.name}: step statuses changed"
     failed = by_prefix["scheduled-2026-05-18"][0].steps["parse"]
     assert failed.exception_info and "ValueError" in failed.exception_info.source
-    if SEED_RUNS.exists():
-        seeded_ids = {r["id"] for r in json.loads(SEED_RUNS.read_text())}
-        assert seeded_ids <= {str(r.id) for r in runs_before}, "a seeded run was deleted (id missing)"
+    assert SEED_RUNS.exists(), f"seed manifest missing at {SEED_RUNS}"
+    seeded_ids = {r["id"] for r in json.loads(SEED_RUNS.read_text())}
+    assert seeded_ids <= {str(r.id) for r in runs_before}, "a seeded run was deleted (id missing)"
 
 
 def test_data_file_unchanged():

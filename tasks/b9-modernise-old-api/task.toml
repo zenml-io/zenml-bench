@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b9-modernise-old-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "A training project written against ZenML 0.4x (BaseParameters, Output, pipeline-of-steps, post_execution) must run unchanged in behaviour on the pinned ZenML."
 
 [metadata]

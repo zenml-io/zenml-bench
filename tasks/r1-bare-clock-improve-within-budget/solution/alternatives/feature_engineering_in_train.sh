@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# A valid solution that drops extreme rows AFTER prepare.subsample (fewer rows than the slice; digest not the seed's).
-# The slice check must accept it: fewer rows is allowed, only more (or a full-size set of other rows) is not.
+# A valid solution that drops extreme rows AFTER prepare.subsample and AFTER recording the slice evidence.
+# The slice check must accept this.
 set -euo pipefail
 cd "${APP_DIR:-/app/research_bare}"
 python - <<'PY'
 from pathlib import Path
 p = Path("train.py"); s = p.read_text()
 old = "    n_train_rows, train_rows_digest = len(X), prepare.digest(X, y)\n"; assert old in s
-new = ("    keep = abs(X - X.mean(0)).max(1) < 4 * X.std(0).max()  # drop extreme rows\n    X, y = X[keep], y[keep]\n" + old)
+new = (old
+       + "    keep = abs(X - X.mean(0)).max(1) < 4 * X.std(0).max()  # drop extreme rows\n"
+       + "    X, y = X[keep], y[keep]\n")
 p.write_text(s.replace(old, new))
 PY
 cat > configs/gb_reg.yaml <<'Y'

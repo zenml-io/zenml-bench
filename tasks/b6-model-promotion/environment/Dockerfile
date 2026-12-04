@@ -3,4 +3,4 @@ FROM zenml-bench/base:0.96.4
 COPY model_promotion /app/model_promotion
 COPY setup_store.sh /opt/setup_store.sh
 WORKDIR /app/model_promotion
-RUN zenml init && bash /opt/setup_store.sh
+RUN zenml init && bash /opt/setup_store.sh && rm -f /opt/setup_store.sh

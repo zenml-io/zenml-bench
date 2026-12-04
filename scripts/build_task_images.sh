@@ -8,7 +8,7 @@
 #   VERSION=0.1.0 PREFIX=zenml-bench scripts/build_task_images.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${VERSION:-0.1.0}"
+VERSION="${VERSION:-0.2.0}"
 PREFIX="${PREFIX:-zenml-bench}"
 if [ $# -gt 0 ]; then tasks=("$@"); else
   tasks=()

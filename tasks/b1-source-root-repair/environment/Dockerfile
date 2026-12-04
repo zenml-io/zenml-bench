@@ -4,4 +4,4 @@ FROM zenml-bench/base:0.96.4
 COPY analytics_workspace /app
 COPY setup_store.sh /opt/setup_store.sh
 WORKDIR /app
-RUN bash /opt/setup_store.sh
+RUN bash /opt/setup_store.sh && rm -f /opt/setup_store.sh

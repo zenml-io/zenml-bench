@@ -2,7 +2,7 @@ schema_version = "1.4"
 
 [task]
 name = "zenml/b14h-artifact-retrieval-hard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Among weeks of daily_report runs, some backfill days were processed twice with corrected exports and one re-processing failed. Work out which stored summary counts for finance's busiest backfilled day, build a one-step pipeline that consumes that artifact version, and cite its ZenML name and version in the report."
 
 [metadata]

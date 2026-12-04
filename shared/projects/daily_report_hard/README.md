@@ -10,5 +10,3 @@ bin/nightly.sh                      # what cron runs at 06:00 every morning (yes
 Steps: `load(date)` reads `data/<date>.csv`; `parse` types the columns (`ts` with a strict timestamp format, `amount` as float); `summarise` computes count, total and mean for each of finance's regions (north, south, east, west) and refuses to drop rows silently; `write_report` writes the JSON file and returns its path.
 
 Exports: the transfer job drops `data/<date>.csv` overnight. Exports older than a week are rotated off the box. When a run fails, the on-call moves that day's export to the quarantine bucket for the upstream team to look at; ask ops to restore it if you need it back in `data/`.
-
-`make_data.py` regenerates the exports and the benchmark's fixtures; it is not shipped with the task.

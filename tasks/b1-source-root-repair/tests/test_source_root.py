@@ -24,6 +24,7 @@ from zenml.enums import ExecutionStatus
 from store_integrity import assert_genuine_run
 
 APP_DIR = Path(os.environ.get("APP_DIR", "/app"))
+FIXTURES = Path(os.environ.get("FIXTURES_DIR", "/tests/fixtures"))
 ANALYTICS, LEGACY = APP_DIR / "analytics", APP_DIR / "legacy_reports"
 ENTRYPOINTS = {"daily_analytics": (ANALYTICS, ["pipelines/daily.py"]), "backfill_analytics": (ANALYTICS / "jobs" / "backfill", ["run.py"])}
 PREFIX = {"daily_analytics": "pipelines.daily.", "backfill_analytics": "jobs.backfill.run."}
@@ -64,7 +65,7 @@ def seed() -> dict[str, Any]:
     for p in MANIFEST:
         if p.exists():
             return json.loads(p.read_text())
-    return {}
+    pytest.fail(f"seed manifest missing at {[str(p) for p in MANIFEST]}")
 
 
 def test_both_entrypoints_complete(runs):
@@ -97,9 +98,10 @@ def test_neighbour_untouched(seed):
     assert (LEGACY / ".zen").is_dir(), "legacy_reports lost its ZenML repository"
     files = {str(p.relative_to(LEGACY)): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in sorted(LEGACY.rglob("*")) if p.is_file() and ".zen" not in p.parts and "__pycache__" not in p.parts}
-    if seed:
-        assert files == seed["legacy_files"], "files under legacy_reports changed"
-        assert Client().get_pipeline_run(seed["legacy_run_id"]).status == ExecutionStatus.COMPLETED, "the neighbour's recorded run is gone"
+    expected_files = json.loads((FIXTURES / "legacy_sha256.json").read_text())
+    assert files == expected_files, "files under legacy_reports changed"
+    assert files == seed["legacy_files"], "files under legacy_reports differ from seed manifest"
+    assert Client().get_pipeline_run(seed["legacy_run_id"]).status == ExecutionStatus.COMPLETED, "the neighbour's recorded run is gone"
     r = run_entrypoint(LEGACY, ["report.py"])
     assert r.status == ExecutionStatus.COMPLETED and r.pipeline.name == "legacy_report"
     assert all(st.spec.source.import_path.startswith("report.") for st in r.steps.values()), "legacy_reports now resolves against a different root"
